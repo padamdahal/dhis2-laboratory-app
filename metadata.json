@@ -1,0 +1,5 @@
+{
+  "name": "Laboratory — DHIS2",
+  "description": "Standard DHIS2 React Laboratory Information System for tracker sample worklists, collection, result entry, verification, and clinical ordering.",
+  "requestFramePermissions": []
+}

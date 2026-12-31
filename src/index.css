@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+:root {
+  --lab-ink: #101b20;
+  --lab-ink-soft: #4c5c62;
+  --lab-ink-faint: #7c8b90;
+  --lab-bg: #eef2f2;
+  --lab-surface: #ffffff;
+  --lab-border: #d7e0e0;
+  --lab-brand: #0b6e63;
+  --lab-brand-dark: #07524a;
+  --lab-brand-tint: #e2f1ee;
+  --lab-danger: #ac2b22;
+  --lab-danger-tint: #fbeae8;
+  --lab-warn: #93630f;
+  --lab-warn-tint: #fbf0d6;
+  --lab-info: #1d5da6;
+  --lab-info-tint: #e5eef9;
+  --lab-violet: #6a4c9c;
+  --lab-violet-tint: #efe8f8;
+  --lab-copper: #9c5417;
+  --lab-copper-tint: #f8e9da;
+  --lab-ok: #1f7a4d;
+  --lab-ok-tint: #e1f3e8;
+}
+
+body {
+  margin: 0;
+  background-color: var(--lab-bg);
+  color: var(--lab-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.status-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+}
+
+.status-ORDERED {
+  background: var(--lab-warn-tint);
+  color: var(--lab-warn);
+}
+.status-ORDERED .status-chip-dot {
+  background: var(--lab-warn);
+}
+
+.status-COLLECTED {
+  background: var(--lab-info-tint);
+  color: var(--lab-info);
+}
+.status-COLLECTED .status-chip-dot {
+  background: var(--lab-info);
+}
+
+.status-PROCESSING {
+  background: var(--lab-violet-tint);
+  color: var(--lab-violet);
+}
+.status-PROCESSING .status-chip-dot {
+  background: var(--lab-violet);
+}
+
+.status-COMPLETED {
+  background: var(--lab-copper-tint);
+  color: var(--lab-copper);
+}
+.status-COMPLETED .status-chip-dot {
+  background: var(--lab-copper);
+}
+
+.status-VERIFIED {
+  background: var(--lab-ok-tint);
+  color: var(--lab-ok);
+}
+.status-VERIFIED .status-chip-dot {
+  background: var(--lab-ok);
+}

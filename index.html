@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Laboratory — DHIS2</title>
+    <meta name="description" content="Standard DHIS2 React Laboratory Information System for tracker sample worklists, collection, result entry, verification, and clinical ordering." />
+    <meta property="og:title" content="Laboratory — DHIS2" />
+    <meta property="og:description" content="Standard DHIS2 React Laboratory Information System for tracker sample worklists, collection, result entry, verification, and clinical ordering." />
+    <script>
+      window.process = window.process || {
+        env: {
+          NODE_ENV: "%MODE%",
+          PUBLIC_URL: "",
+          REACT_APP_DHIS2_BASE_URL: "",
+          REACT_APP_DHIS2_APP_PWA_ENABLED: "false",
+          REACT_APP_DHIS2_APP_NAME: "Laboratory"
+        }
+      };
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
