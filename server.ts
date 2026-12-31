@@ -67,6 +67,7 @@ const DE = {
   sampleType: "deSampTp001",
   orderEvent: "deOrdEvt001",
   requestedFrom: "deReqFrm001",
+  labOrdered: "deLabFlag01",
   verifiedBy: "deVerBy0001",
   verifiedDate: "deVerDt0001",
   hb: "deResHb0001",
@@ -85,6 +86,9 @@ const ATTR = {
   patientId: "attrPatId01",
   dob: "attrDob0001",
   sex: "attrSex0001",
+  address: "attrAddr001",
+  ward: "attrWard001",
+  contactNumber: "attrPhone01",
 };
 
 const ORG_UNITS: Record<
@@ -140,6 +144,7 @@ const labConfig = {
     sampleType: DE.sampleType,
     orderEvent: DE.orderEvent,
     requestedFrom: DE.requestedFrom,
+    labOrdered: DE.labOrdered,
     verifiedBy: DE.verifiedBy,
     verifiedDate: DE.verifiedDate,
   },
@@ -218,6 +223,9 @@ const trackedEntities = [
       { attribute: ATTR.patientId, displayName: "Patient ID", value: "PT-1001" },
       { attribute: ATTR.dob, displayName: "Date of birth", value: "1992-04-12" },
       { attribute: ATTR.sex, displayName: "Sex", value: "Female" },
+      { attribute: ATTR.address, displayName: "Address", value: "Kathmandu Metropolitan City" },
+      { attribute: ATTR.ward, displayName: "Ward", value: "Ward 4" },
+      { attribute: ATTR.contactNumber, displayName: "Contact Number", value: "9841001122" },
     ],
     enrollments: [{ enrollment: "enrPat00001", program: PROGRAM_UID, status: "ACTIVE", orgUnit: OU_CENTRAL }],
     orgUnits: [OU_CENTRAL],
@@ -483,6 +491,22 @@ function createMockDhis2Router(): express.Router {
 
   router.get("/dataElementGroupSets/:uid", (_req, res) => {
     res.json(testGroupSet);
+  });
+
+  router.get("/dataElementGroups/:uid", (req, res) => {
+    const uid = stripJsonExt(req.params.uid);
+    const matched = testGroupSet.dataElementGroups.find((g) => g.id === uid);
+    if (matched) return res.json(matched);
+    const allElements = testGroupSet.dataElementGroups.flatMap((g) => g.dataElements || []);
+    return res.json({
+      id: uid,
+      code: "ALL_TESTS",
+      name: "All Laboratory Tests",
+      shortName: "All Tests",
+      displayName: "All Laboratory Tests",
+      displayShortName: "All Tests",
+      dataElements: allElements,
+    });
   });
 
   router.get("/dataElements/:uid", (req, res) => {
@@ -1044,10 +1068,10 @@ async function startServer() {
       appType: "spa",
     });
 
-    // Support direct navigation to /order.html?... by serving the React SPA entry
+    // Serve the standalone /order.html entrypoint directly via Vite HTML transform
     app.get("/order.html", async (req, res, next) => {
       try {
-        const htmlPath = path.join(__dirname, "index.html");
+        const htmlPath = path.join(__dirname, "order.html");
         const rawHtml = fs.readFileSync(htmlPath, "utf-8");
         const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
         res.status(200).set({ "Content-Type": "text/html" }).end(transformed);

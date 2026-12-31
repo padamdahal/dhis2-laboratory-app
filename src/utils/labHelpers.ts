@@ -231,6 +231,11 @@ export function resolveOrderOptionCode(
   if (ci) return ci.code;
 
   const t = tests[testCode];
+  if (t?.id) {
+    const byId = opts.find((o) => o.code === t.id);
+    if (byId) return byId.code;
+  }
+
   const candidates = [testCode, t?.name, t?.fullName]
     .filter(Boolean)
     .map((s) => String(s).toLowerCase());
@@ -240,6 +245,40 @@ export function resolveOrderOptionCode(
     return candidates.includes(n) || candidates.includes(dn);
   });
   return byName ? byName.code : testCode;
+}
+
+/**
+ * Toggles a panel's constituent individual test codes inside the current selection.
+ * - Selecting a panel adds all of its individual tests (preserving any other tests already selected).
+ * - Deselecting a fully-selected panel removes its tests except those still covered by another
+ *   currently fully-selected panel.
+ */
+export function togglePanelSelection(
+  currentSelected: Set<string>,
+  panel: { code: string; testCodes: string[] },
+  allPanels: Array<{ code: string; testCodes: string[] }>
+): Set<string> {
+  const next = new Set(currentSelected);
+  if (!panel.testCodes.length) return next;
+
+  const isFullySelected = panel.testCodes.every((code) => currentSelected.has(code));
+  if (!isFullySelected) {
+    panel.testCodes.forEach((code) => next.add(code));
+    return next;
+  }
+
+  const protectedCodes = new Set<string>();
+  allPanels.forEach((other) => {
+    if (other.code === panel.code || !other.testCodes.length) return;
+    if (other.testCodes.every((code) => currentSelected.has(code))) {
+      other.testCodes.forEach((code) => protectedCodes.add(code));
+    }
+  });
+
+  panel.testCodes.forEach((code) => {
+    if (!protectedCodes.has(code)) next.delete(code);
+  });
+  return next;
 }
 
 export function getOrderedTests(event: TrackerEvent, config: LabConfig): string[] {
@@ -281,6 +320,11 @@ export function deriveOrderStatus(samples: TrackerEvent[], config: LabConfig): L
   return "COLLECTED";
 }
 
+export function isPendingOrder(item: WorklistItem | null | undefined): boolean {
+  if (!item) return false;
+  return item.status === "ORDERED" && item.samples.length === 0;
+}
+
 export function buildWorklistItems(
   orderEvents: TrackerEvent[],
   sampleEvents: TrackerEvent[],
@@ -315,32 +359,107 @@ export function buildWorklistItems(
     );
 }
 
+/**
+ * Builds the dataValues array for a newly created laboratory order event,
+ * applying DataStore-configured order flag (`dataElements.labOrdered`) and
+ * any additional default data values (`orderDefaults`) without hardcoding UIDs.
+ */
+export function buildOrderEventDataValues(
+  config: LabConfig,
+  resolvedOrderCodes: string[],
+  requestedFrom?: string
+): DataValue[] {
+  const values: DataValue[] = [
+    { dataElement: config.dataElements.orders, value: serializeOrderCodes(resolvedOrderCodes) },
+  ];
+
+  if (config.dataElements.labOrdered) {
+    setDataValue(values, config.dataElements.labOrdered, "true");
+  }
+
+  if (config.dataElements.requestedFrom && requestedFrom?.trim()) {
+    setDataValue(values, config.dataElements.requestedFrom, requestedFrom.trim());
+  }
+
+  if (config.orderDefaults && typeof config.orderDefaults === "object") {
+    Object.entries(config.orderDefaults).forEach(([deUid, val]) => {
+      if (!deUid || val === undefined || val === null) return;
+      if (deUid === config.dataElements.orders) return;
+      setDataValue(values, deUid, typeof val === "boolean" ? (val ? "true" : "false") : String(val));
+    });
+  }
+
+  return values;
+}
+
 export function getPatientDisplay(tei: TrackedEntity | null, config: LabConfig): PatientDisplay {
   if (!tei) {
-    return { name: "Unknown patient", patientId: "", age: "", dob: "", sex: "" };
+    return {
+      name: "Unknown patient",
+      patientId: "",
+      age: "",
+      dob: "",
+      sex: "",
+      address: "",
+      ward: "",
+      contactNumber: "",
+      extraAttributes: [],
+    };
   }
   const map = config.patientAttributes || {};
+  const attrs = tei.attributes || [];
+  const usedUids = new Set<string>();
+
   const byUid = (uid?: string): string => {
-    if (!uid || !tei.attributes) return "";
-    const a = tei.attributes.find((x) => x.attribute === uid);
-    return a?.value || "";
+    if (!uid) return "";
+    usedUids.add(uid);
+    const a = attrs.find((x) => x.attribute === uid);
+    return a?.value ? String(a.value).trim() : "";
+  };
+
+  const byDisplayName = (candidates: string[]): string => {
+    const normalized = candidates.map((c) => c.toLowerCase());
+    const found = attrs.find(
+      (a) =>
+        a.value &&
+        a.displayName &&
+        normalized.includes(a.displayName.trim().toLowerCase())
+    );
+    if (found) {
+      usedUids.add(found.attribute);
+      return String(found.value).trim();
+    }
+    return "";
   };
 
   let name = [byUid(map.firstName), byUid(map.middleName), byUid(map.lastName)]
     .filter(Boolean)
     .join(" ");
 
-  if (!name && tei.attributes) {
-    const guessNames = ["First name", "First Name", "Name", "Patient Name", "Full Name"];
-    for (const a of tei.attributes) {
-      if (a.displayName && guessNames.includes(a.displayName) && a.value) {
-        name = a.value;
-        break;
-      }
-    }
+  if (!name) {
+    name = byDisplayName(["First name", "Name", "Patient Name", "Full Name"]);
   }
 
-  const dob = byUid(map.dob);
+  const patientId = byUid(map.patientId) || tei.trackedEntity;
+  const dob = byUid(map.dob) || byDisplayName(["Date of birth", "DOB", "Birth date"]);
+  const sex = byUid(map.sex) || byUid(map.gender) || byDisplayName(["Gender", "Sex"]);
+  const address =
+    byUid(map.address) ||
+    byDisplayName(["Address", "Permanent Address", "Current Address", "Municipality", "Village"]);
+  const ward = byUid(map.ward) || byDisplayName(["Ward", "Ward No", "Ward Number"]);
+  const contactNumber =
+    byUid(map.contactNumber) ||
+    byUid(map.phone) ||
+    byDisplayName([
+      "Contact Number",
+      "Phone Number",
+      "Mobile Number",
+      "Phone",
+      "Mobile",
+      "Contact",
+      "Telephone",
+    ]);
+
   let age: number | "" = "";
   if (dob) {
     const d = new Date(dob);
@@ -349,12 +468,48 @@ export function getPatientDisplay(tei: TrackedEntity | null, config: LabConfig):
     }
   }
 
+  const extraAttributes: PatientDisplay["extraAttributes"] = [];
+  if (Array.isArray(config.patientDisplayAttributes) && config.patientDisplayAttributes.length > 0) {
+    config.patientDisplayAttributes.forEach((entry) => {
+      const uid = typeof entry === "string" ? entry : entry.attribute;
+      const customLabel = typeof entry === "string" ? undefined : entry.label;
+      if (!uid) return;
+      const found = attrs.find((a) => a.attribute === uid);
+      const val = found?.value ? String(found.value).trim() : "";
+      if (!val) return;
+      extraAttributes.push({
+        key: uid,
+        label: customLabel || found?.displayName || uid,
+        value: val,
+      });
+    });
+  } else {
+    if (address) extraAttributes.push({ key: "address", label: "Address", value: address });
+    if (ward) extraAttributes.push({ key: "ward", label: "Ward", value: ward });
+    if (contactNumber) {
+      extraAttributes.push({ key: "contactNumber", label: "Contact Number", value: contactNumber });
+    }
+    attrs.forEach((a) => {
+      const val = a.value ? String(a.value).trim() : "";
+      if (!val || usedUids.has(a.attribute) || !a.displayName) return;
+      extraAttributes.push({
+        key: a.attribute,
+        label: a.displayName,
+        value: val,
+      });
+    });
+  }
+
   return {
     name: name || "Unknown patient",
-    patientId: byUid(map.patientId) || tei.trackedEntity,
+    patientId,
     age,
     dob,
-    sex: byUid(map.sex),
+    sex,
+    address,
+    ward,
+    contactNumber,
+    extraAttributes,
   };
 }
 

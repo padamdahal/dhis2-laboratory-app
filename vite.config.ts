@@ -33,6 +33,12 @@ export default defineConfig(({ command, mode }) => {
     build: {
       outDir: "dist",
       sourcemap: false,
+      rollupOptions: {
+        input: {
+          main: fileURLToPath(new URL("./index.html", import.meta.url)),
+          order: fileURLToPath(new URL("./order.html", import.meta.url)),
+        },
+      },
     },
   };
 });

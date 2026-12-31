@@ -20,8 +20,10 @@ import {
   LOOKBACK_OPTIONS,
   getDataValue,
   getSampleTests,
+  isPendingOrder,
   testName,
 } from "../utils/labHelpers";
+import { ConfirmModal } from "./ConfirmModal";
 import { StatusChip } from "./StatusChip";
 
 interface WorklistViewProps {
@@ -35,6 +37,7 @@ interface WorklistViewProps {
   onLookbackChange: (days: number) => void;
   onRefresh: () => void;
   onOpenOrder: (orderId: string) => void;
+  onDeleteOrder: (item: WorklistItem) => Promise<boolean>;
   onPrintReport: (item: WorklistItem) => void;
   onNewDirectOrder: () => void;
 }
@@ -49,6 +52,7 @@ export const WorklistView: React.FC<WorklistViewProps> = ({
   onLookbackChange,
   onRefresh,
   onOpenOrder,
+  onDeleteOrder,
   onPrintReport,
   onNewDirectOrder,
 }) => {
@@ -56,6 +60,8 @@ export const WorklistView: React.FC<WorklistViewProps> = ({
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [pageSize, setPageSize] = useState(25);
   const [page, setPage] = useState(1);
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<WorklistItem | null>(null);
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     let ordered = 0;
@@ -294,6 +300,17 @@ export const WorklistView: React.FC<WorklistViewProps> = ({
                               >
                                 Open
                               </Button>
+                              {isPendingOrder(item) && (
+                                <Button
+                                  destructive
+                                  small
+                                  disabled={deletingOrderId === e.event}
+                                  onClick={() => setPendingDeleteItem(item)}
+                                  dataTest={`delete-order-${e.event}`}
+                                >
+                                  {deletingOrderId === e.event ? "Deleting…" : "Delete"}
+                                </Button>
+                              )}
                               {item.status === "VERIFIED" && (
                                 <Button
                                   secondary
@@ -346,6 +363,34 @@ export const WorklistView: React.FC<WorklistViewProps> = ({
           </>
         )}
       </div>
+
+      <ConfirmModal
+        open={Boolean(pendingDeleteItem)}
+        title="Delete pending order"
+        message={
+          pendingDeleteItem
+            ? `Permanently delete the pending order ${pendingDeleteItem.sourceEvent.event} for ${
+                pendingDeleteItem.patientName || `Patient ${pendingDeleteItem.sourceEvent.trackedEntity}`
+              } (${pendingDeleteItem.tests
+                .map((c) => testName(c, metadata))
+                .join(", ")})? Use this when merging separate pending orders into one order. This can't be undone.`
+            : ""
+        }
+        confirmLabel="Delete order"
+        destructive
+        onCancel={() => setPendingDeleteItem(null)}
+        onConfirm={async () => {
+          const target = pendingDeleteItem;
+          if (!target) return;
+          setPendingDeleteItem(null);
+          setDeletingOrderId(target.sourceEvent.event);
+          try {
+            await onDeleteOrder(target);
+          } finally {
+            setDeletingOrderId(null);
+          }
+        }}
+      />
     </div>
   );
 };

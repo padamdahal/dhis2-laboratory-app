@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { MOCK_CONFIG, MOCK_EVENTS, MOCK_TEST_GROUP_SET, MOCK_USER } from "../test-utils";
+import { MOCK_CONFIG, MOCK_EVENTS, MOCK_PATIENTS, MOCK_TEST_GROUP_SET, MOCK_USER } from "../test-utils";
 import {
+  buildOrderEventDataValues,
   buildWorklistItems,
   deriveOrderStatus,
+  getPatientDisplay,
   isOrderEvent,
   isOutOfRange,
+  isPendingOrder,
   parseLabOrders,
   resolveOrderOptionCode,
   resolveUserOrgUnitScope,
   serializeOrderCodes,
+  togglePanelSelection,
 } from "../utils/labHelpers";
 
 describe("DHIS2 Laboratory domain helpers", () => {
@@ -79,14 +83,73 @@ describe("DHIS2 Laboratory domain helpers", () => {
     expect(resolveOrderOptionCode("blood grouping", ordersMeta, testsMap)).toBe("Blood Grouping");
   });
 
-  it("derives order status from least-advanced sample", () => {
+  it("builds order dataValues with DataStore labOrdered flag and orderDefaults", () => {
+    const values = buildOrderEventDataValues(
+      {
+        ...MOCK_CONFIG,
+        orderDefaults: { deExtraFlag: true, dePriority: "ROUTINE" },
+      },
+      ["CBC", "RBS"],
+      "OPD"
+    );
+    expect(values).toEqual(
+      expect.arrayContaining([
+        { dataElement: "deOrders001", value: "CBC,RBS" },
+        { dataElement: "deLabFlag01", value: "true" },
+        { dataElement: "deReqFrm001", value: "OPD" },
+        { dataElement: "deExtraFlag", value: "true" },
+        { dataElement: "dePriority", value: "ROUTINE" },
+      ])
+    );
+  });
+
+  it("extracts DOB, Gender, Address, Ward, Contact Number, and extra attributes for patient display", () => {
+    const disp = getPatientDisplay(MOCK_PATIENTS.teiPat00001, MOCK_CONFIG);
+    expect(disp.name).toBe("Asha Thapa");
+    expect(disp.dob).toBe("1992-04-12");
+    expect(disp.sex).toBe("Female");
+    expect(disp.address).toBe("Kathmandu Metropolitan City");
+    expect(disp.ward).toBe("Ward 4");
+    expect(disp.contactNumber).toBe("9841001122");
+    expect(disp.extraAttributes).toEqual([
+      { key: "address", label: "Address", value: "Kathmandu Metropolitan City" },
+      { key: "ward", label: "Ward", value: "Ward 4" },
+      { key: "contactNumber", label: "Contact Number", value: "9841001122" },
+    ]);
+  });
+
+  it("derives order status from least-advanced sample and identifies pending orders", () => {
     expect(deriveOrderStatus([], MOCK_CONFIG)).toBe("ORDERED");
     expect(deriveOrderStatus([MOCK_EVENTS[2]], MOCK_CONFIG)).toBe("COLLECTED");
+
+    const items = buildWorklistItems(MOCK_EVENTS, MOCK_EVENTS, MOCK_CONFIG);
+    const pendingOrder = items.find((i) => i.sourceEvent.event === "evtOrd00001");
+    const sampledOrder = items.find((i) => i.sourceEvent.event === "evtOrd00004");
+    expect(isPendingOrder(pendingOrder)).toBe(true);
+    expect(isPendingOrder(sampledOrder)).toBe(false);
   });
 
   it("flags numeric values outside reference bounds", () => {
     expect(isOutOfRange("162", "70-140")).toBe(true);
     expect(isOutOfRange("110", "70-140")).toBe(false);
     expect(isOutOfRange("Negative", "Negative")).toBe(false);
+  });
+
+  it("auto-selects panel individual tests and preserves shared or manually added tests on deselect", () => {
+    const cbc = { code: "CBC", testCodes: ["HB", "WBC", "PLT"] };
+    const anc = { code: "ANC", testCodes: ["HB", "RBS"] };
+    const panels = [cbc, anc];
+
+    // Start with a manually selected test, then select CBC panel
+    const afterCbc = togglePanelSelection(new Set(["URINE"]), cbc, panels);
+    expect(Array.from(afterCbc).sort()).toEqual(["HB", "PLT", "URINE", "WBC"]);
+
+    // Also select ANC panel (shares HB with CBC)
+    const afterAnc = togglePanelSelection(afterCbc, anc, panels);
+    expect(Array.from(afterAnc).sort()).toEqual(["HB", "PLT", "RBS", "URINE", "WBC"]);
+
+    // Deselect CBC: removes WBC and PLT, keeps HB (covered by ANC), RBS, and manual URINE
+    const afterDeselectCbc = togglePanelSelection(afterAnc, cbc, panels);
+    expect(Array.from(afterDeselectCbc).sort()).toEqual(["HB", "RBS", "URINE"]);
   });
 });

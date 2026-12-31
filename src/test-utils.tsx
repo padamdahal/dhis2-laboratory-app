@@ -22,6 +22,9 @@ export const MOCK_CONFIG: LabConfig = {
     patientId: "attrPatId01",
     dob: "attrDob0001",
     sex: "attrSex0001",
+    address: "attrAddr001",
+    ward: "attrWard001",
+    contactNumber: "attrPhone01",
   },
   dataElements: {
     orders: "deOrders001",
@@ -31,6 +34,7 @@ export const MOCK_CONFIG: LabConfig = {
     sampleType: "deSampTp001",
     orderEvent: "deOrdEvt001",
     requestedFrom: "deReqFrm001",
+    labOrdered: "deLabFlag01",
     verifiedBy: "deVerBy0001",
     verifiedDate: "deVerDt0001",
   },
@@ -119,11 +123,14 @@ export const MOCK_PATIENTS: Record<string, TrackedEntity> = {
   teiPat00001: {
     trackedEntity: "teiPat00001",
     attributes: [
-      { attribute: "attrFirst01", value: "Asha" },
-      { attribute: "attrLast001", value: "Thapa" },
-      { attribute: "attrPatId01", value: "PT-1001" },
-      { attribute: "attrDob0001", value: "1992-04-12" },
-      { attribute: "attrSex0001", value: "Female" },
+      { attribute: "attrFirst01", displayName: "First name", value: "Asha" },
+      { attribute: "attrLast001", displayName: "Last name", value: "Thapa" },
+      { attribute: "attrPatId01", displayName: "Patient ID", value: "PT-1001" },
+      { attribute: "attrDob0001", displayName: "Date of birth", value: "1992-04-12" },
+      { attribute: "attrSex0001", displayName: "Sex", value: "Female" },
+      { attribute: "attrAddr001", displayName: "Address", value: "Kathmandu Metropolitan City" },
+      { attribute: "attrWard001", displayName: "Ward", value: "Ward 4" },
+      { attribute: "attrPhone01", displayName: "Contact Number", value: "9841001122" },
     ],
     enrollments: [
       {

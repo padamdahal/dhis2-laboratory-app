@@ -1,12 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDataEngine, useDataQuery } from "@dhis2/app-runtime";
-import { BOOTSTRAP_QUERY, METADATA_QUERY, type DataEngineLike } from "../api/queries";
+import {
+  BOOTSTRAP_QUERY,
+  DATA_ELEMENT_GROUP_BY_ID_QUERY,
+  METADATA_QUERY,
+  type DataEngineLike,
+} from "../api/queries";
 import type {
   CurrentUser,
+  IndividualTestEntry,
   LabConfig,
   LabMetadata,
   OrdersDataElementMeta,
   OrgUnitScope,
+  PanelCatalogEntry,
   ResultDataElementMeta,
   TestCatalogEntry,
 } from "../types/lab";
@@ -27,6 +34,7 @@ interface ProgramStageItem {
 
 interface DataElementItem {
   id: string;
+  code?: string;
   name?: string;
   shortName?: string;
   displayName?: string;
@@ -85,66 +93,182 @@ export function useLabBootstrap(overrideProgramUid?: string): LabBootstrapResult
 
     const programUid = overrideProgramUid || config.programUid;
 
-    engine
-      .query(METADATA_QUERY, {
+    const loadMetadata = async () => {
+      const res = await engine.query(METADATA_QUERY, {
         variables: {
           programUid,
           testGroupSetUid: config.testGroupSetUid,
           ordersDeUid: config.dataElements.orders,
         },
-      })
-      .then((res) => {
-        if (cancelled) return;
+      });
+      if (cancelled) return;
 
-        const stagesPayload = res.programStages as { programStages?: ProgramStageItem[] } | undefined;
-        const stageNames: Record<string, string> = {};
-        (stagesPayload?.programStages || []).forEach((s) => {
-          stageNames[s.id] = pickLabel(s);
+      const stagesPayload = res.programStages as { programStages?: ProgramStageItem[] } | undefined;
+      const stageNames: Record<string, string> = {};
+      (stagesPayload?.programStages || []).forEach((s) => {
+        stageNames[s.id] = pickLabel(s);
+      });
+
+      const groupSetPayload = res.testGroupSet as
+        | { dataElementGroups?: DataElementGroupItem[] }
+        | undefined;
+      const allGroups = groupSetPayload?.dataElementGroups || [];
+      const allTestsGroupId = config.allTests?.trim() || "";
+
+      let allTestsGroup: DataElementGroupItem | null = null;
+      if (allTestsGroupId) {
+        allTestsGroup = allGroups.find((g) => g.id === allTestsGroupId) || null;
+        if (!allTestsGroup) {
+          const degRes = await engine.query(DATA_ELEMENT_GROUP_BY_ID_QUERY, {
+            variables: { id: allTestsGroupId },
+          });
+          if (cancelled) return;
+          allTestsGroup = (degRes.dataElementGroup as DataElementGroupItem | undefined) || null;
+        }
+      }
+
+      const panelGroups = allTestsGroupId
+        ? allGroups.filter((g) => g.id !== allTestsGroupId)
+        : allGroups;
+
+      const tests: Record<string, TestCatalogEntry> = {};
+      const resultDataElements: Record<string, ResultDataElementMeta> = {};
+      const deIdToPanelCodes: Record<string, string[]> = {};
+      const deIdToPanelSampleType: Record<string, string> = {};
+
+      panelGroups.forEach((g) => {
+        const groupTokens = parseTokens(g.description);
+        const key = g.code || g.id;
+        const elements = g.dataElements || [];
+        tests[key] = {
+          id: g.id,
+          code: key,
+          name: pickLabel(g),
+          fullName: g.displayName || g.name || key,
+          sampleType: groupTokens.SAMPLE || "",
+          resultDataElement: elements.map((d) => d.id),
+          parameters: elements.map((d) => pickLabel(d)),
+        };
+        elements.forEach((d) => {
+          const deTokens = parseTokens(d.description);
+          resultDataElements[d.id] = {
+            id: d.id,
+            name: pickLabel(d),
+            unit: deTokens.UNIT || "",
+            range: deTokens.RANGE || "",
+          };
+          if (!deIdToPanelCodes[d.id]) deIdToPanelCodes[d.id] = [];
+          deIdToPanelCodes[d.id].push(key);
+          if (groupTokens.SAMPLE && !deIdToPanelSampleType[d.id]) {
+            deIdToPanelSampleType[d.id] = groupTokens.SAMPLE;
+          }
+        });
+      });
+
+      const individualTests: IndividualTestEntry[] = [];
+      const panels: PanelCatalogEntry[] = [];
+
+      if (allTestsGroup) {
+        const deIdToTestCode: Record<string, string> = {};
+        const seenDeIds = new Set<string>();
+
+        (allTestsGroup.dataElements || []).forEach((d) => {
+          if (seenDeIds.has(d.id)) return;
+          seenDeIds.add(d.id);
+          const deTokens = parseTokens(d.description);
+          const code = d.code || d.id;
+          const label = pickLabel(d) || code;
+          const fullName = d.displayName || d.name || label;
+          const sampleType = deTokens.SAMPLE || deIdToPanelSampleType[d.id] || "";
+
+          deIdToTestCode[d.id] = code;
+          resultDataElements[d.id] = {
+            id: d.id,
+            name: label,
+            unit: deTokens.UNIT || "",
+            range: deTokens.RANGE || "",
+          };
+
+          individualTests.push({
+            id: d.id,
+            code,
+            name: label,
+            fullName,
+            sampleType,
+            panelCodes: deIdToPanelCodes[d.id] || [],
+            unit: deTokens.UNIT || "",
+            range: deTokens.RANGE || "",
+          });
+
+          if (!tests[code]) {
+            tests[code] = {
+              id: d.id,
+              code,
+              name: label,
+              fullName,
+              sampleType,
+              resultDataElement: [d.id],
+              parameters: [label],
+            };
+          }
         });
 
-        const groupSetPayload = res.testGroupSet as
-          | { dataElementGroups?: DataElementGroupItem[] }
-          | undefined;
-        const tests: Record<string, TestCatalogEntry> = {};
-        const resultDataElements: Record<string, ResultDataElementMeta> = {};
-
-        (groupSetPayload?.dataElementGroups || []).forEach((g) => {
+        panelGroups.forEach((g) => {
           const groupTokens = parseTokens(g.description);
           const key = g.code || g.id;
           const elements = g.dataElements || [];
-          tests[key] = {
+          const testCodes = Array.from(
+            new Set(
+              elements.map((d) => {
+                if (deIdToTestCode[d.id]) return deIdToTestCode[d.id];
+                const fallbackCode = d.code || d.id;
+                if (!tests[fallbackCode]) {
+                  const deTokens = parseTokens(d.description);
+                  const label = pickLabel(d) || fallbackCode;
+                  tests[fallbackCode] = {
+                    id: d.id,
+                    code: fallbackCode,
+                    name: label,
+                    fullName: d.displayName || d.name || label,
+                    sampleType: deTokens.SAMPLE || groupTokens.SAMPLE || "",
+                    resultDataElement: [d.id],
+                    parameters: [label],
+                  };
+                }
+                return fallbackCode;
+              })
+            )
+          );
+
+          panels.push({
+            id: g.id,
             code: key,
             name: pickLabel(g),
             fullName: g.displayName || g.name || key,
             sampleType: groupTokens.SAMPLE || "",
-            resultDataElement: elements.map((d) => d.id),
+            testCodes,
+            dataElementIds: elements.map((d) => d.id),
             parameters: elements.map((d) => pickLabel(d)),
-          };
-          elements.forEach((d) => {
-            const deTokens = parseTokens(d.description);
-            resultDataElements[d.id] = {
-              id: d.id,
-              name: pickLabel(d),
-              unit: deTokens.UNIT || "",
-              range: deTokens.RANGE || "",
-            };
           });
         });
+      }
 
-        const ordersDe = res.ordersDataElement as Partial<OrdersDataElementMeta> | undefined;
-        const ordersMeta: OrdersDataElementMeta = {
-          id: ordersDe?.id || config.dataElements.orders,
-          valueType: ordersDe?.valueType || "",
-          optionSet: ordersDe?.optionSet || null,
-        };
+      const ordersDe = res.ordersDataElement as Partial<OrdersDataElementMeta> | undefined;
+      const ordersMeta: OrdersDataElementMeta = {
+        id: ordersDe?.id || config.dataElements.orders,
+        valueType: ordersDe?.valueType || "",
+        optionSet: ordersDe?.optionSet || null,
+      };
 
-        setMetadata({ stageNames, tests, resultDataElements, ordersMeta });
-      })
+      setMetadata({ stageNames, tests, panels, individualTests, resultDataElements, ordersMeta });
+    };
+
+    loadMetadata()
       .catch((err) => {
         if (cancelled) return;
         console.error("Failed to load DHIS2 laboratory metadata:", err);
         setMetaError(
-          "Unable to load DHIS2 test catalog metadata. Verify testGroupSetUid and dataElements.orders in laboratory/config."
+          "Unable to load DHIS2 test catalog metadata. Verify testGroupSetUid, allTests, and dataElements.orders in laboratory/config."
         );
       })
       .finally(() => {

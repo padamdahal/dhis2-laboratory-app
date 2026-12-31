@@ -15,9 +15,6 @@ if [ -d "$FOLDER" ]; then
     rm -rf "$FOLDER/assets/aistudio"
     rm -f "$FOLDER/laboratory-app.zip"
 
-    # Provide order.html entrypoint alongside index.html for DHIS2 App Management static hosting
-    cp "$FOLDER/index.html" "$FOLDER/order.html"
-
     echo "Zipping contents of $FOLDER..."
     mkdir -p "$(dirname "$FOLDER/$OUTPUT")"
     rm -f "$FOLDER/$OUTPUT"

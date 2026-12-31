@@ -17,11 +17,11 @@ import type {
   WorklistItem,
 } from "../types/lab";
 import {
+  buildOrderEventDataValues,
   buildWorklistItems,
   generateUid,
   getPatientDisplay,
   resolveOrderOptionCode,
-  serializeOrderCodes,
   testName,
   todayIso,
   trackerErrorMessage,
@@ -176,9 +176,7 @@ export const DirectOrderView: React.FC<DirectOrderViewProps> = ({
       orgUnit: selectedEnrollment.orgUnit,
       occurredAt: todayIso(),
       status: "ACTIVE",
-      dataValues: [
-        { dataElement: config.dataElements.orders, value: serializeOrderCodes(resolvedCodes) },
-      ],
+      dataValues: buildOrderEventDataValues(config, resolvedCodes),
     };
 
     setSubmitting(true);

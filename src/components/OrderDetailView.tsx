@@ -23,6 +23,7 @@ import {
   getPatientDisplay,
   getSampleTests,
   isOutOfRange,
+  isPendingOrder,
   printHtmlDocument,
   sampleTypeName,
   serializeOrderCodes,
@@ -43,6 +44,7 @@ interface OrderDetailViewProps {
   patient: TrackedEntity | null;
   onBack: () => void;
   onRefreshOrder: (orderEventId: string) => Promise<void>;
+  onDeleteOrder: (order: WorklistItem) => Promise<boolean>;
   onPrintReport: (order: WorklistItem, patient: TrackedEntity | null) => void;
   onToast: (message: string, type?: "success" | "error" | "warning" | "info") => void;
 }
@@ -66,6 +68,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
   patient,
   onBack,
   onRefreshOrder,
+  onDeleteOrder,
   onPrintReport,
   onToast,
 }) => {
@@ -79,6 +82,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
   const [selectedSampleTests, setSelectedSampleTests] = useState<Set<string>>(new Set());
   const [editingSampleId, setEditingSampleId] = useState<string | null>(null);
   const [submittingSample, setSubmittingSample] = useState<boolean>(false);
+  const [deletingOrder, setDeletingOrder] = useState<boolean>(false);
 
   // Result drafts keyed by `${sampleEventId}::${deUid}`
   const [resultDrafts, setResultDrafts] = useState<Record<string, string>>({});
@@ -116,6 +120,10 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
       age: "" as const,
       dob: "",
       sex: "",
+      address: "",
+      ward: "",
+      contactNumber: "",
+      extraAttributes: [],
     };
   }, [patient, order, config]);
 
@@ -318,6 +326,33 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
     });
   }
 
+  function handleDeletePendingOrder() {
+    if (!isPendingOrder(order)) {
+      onToast("Only pending orders with no collected samples can be deleted.", "warning");
+      return;
+    }
+
+    const testNames = order.tests.map((c) => testName(c, metadata)).join(", ");
+    setConfirmState({
+      open: true,
+      title: "Delete pending order",
+      message: `Permanently delete pending order ${order.sourceEvent.event} for ${patientDisp.name}${
+        testNames ? ` (${testNames})` : ""
+      }? Use this when merging separate pending orders into one order. This can't be undone.`,
+      confirmLabel: "Delete order",
+      destructive: true,
+      onConfirm: async () => {
+        setConfirmState((s) => ({ ...s, open: false }));
+        setDeletingOrder(true);
+        try {
+          await onDeleteOrder(order);
+        } finally {
+          setDeletingOrder(false);
+        }
+      },
+    });
+  }
+
   async function executeSaveResult(sample: TrackerEvent, complete: boolean) {
     const deUids = getSampleTests(sample, config).flatMap(
       (code) => metadata.tests[code]?.resultDataElement || []
@@ -459,14 +494,27 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
             </div>
           </div>
 
-          <Button
-            secondary
-            small
-            onClick={() => onPrintReport(order, patient)}
-            dataTest="print-report-btn"
-          >
-            Print report
-          </Button>
+          <div className="flex items-center gap-2 flex-wrap">
+            {isPendingOrder(order) && (
+              <Button
+                destructive
+                small
+                disabled={deletingOrder}
+                onClick={handleDeletePendingOrder}
+                dataTest="delete-order-btn"
+              >
+                {deletingOrder ? "Deleting…" : "Delete order"}
+              </Button>
+            )}
+            <Button
+              secondary
+              small
+              onClick={() => onPrintReport(order, patient)}
+              dataTest="print-report-btn"
+            >
+              Print report
+            </Button>
+          </div>
         </div>
 
         <OrderStepper status={order.status} />

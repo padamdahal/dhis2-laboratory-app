@@ -48,7 +48,7 @@ export const METADATA_QUERY = {
     id: ({ testGroupSetUid }: { testGroupSetUid: string }) => testGroupSetUid,
     params: {
       fields:
-        "id,dataElementGroups[id,code,name,shortName,displayName,displayShortName,description,dataElements[id,name,shortName,displayName,displayShortName,description]]",
+        "id,dataElementGroups[id,code,name,shortName,displayName,displayShortName,description,dataElements[id,code,name,shortName,displayName,displayShortName,description]]",
     },
   },
   ordersDataElement: {
@@ -56,6 +56,17 @@ export const METADATA_QUERY = {
     id: ({ ordersDeUid }: { ordersDeUid: string }) => ordersDeUid,
     params: {
       fields: "id,valueType,optionSet[id,options[code,name,displayName]]",
+    },
+  },
+};
+
+export const DATA_ELEMENT_GROUP_BY_ID_QUERY = {
+  dataElementGroup: {
+    resource: "dataElementGroups",
+    id: ({ id }: { id: string }) => id,
+    params: {
+      fields:
+        "id,code,name,shortName,displayName,displayShortName,description,dataElements[id,code,name,shortName,displayName,displayShortName,description]",
     },
   },
 };

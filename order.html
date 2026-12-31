@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Order Laboratory Tests — DHIS2</title>
+    <meta name="description" content="Standalone DHIS2 health worker laboratory test ordering page for patient tracker events." />
+    <meta property="og:title" content="Order Laboratory Tests — DHIS2" />
+    <meta property="og:description" content="Standalone DHIS2 health worker laboratory test ordering page for patient tracker events." />
+    <script>
+      window.process = window.process || {
+        env: {
+          NODE_ENV: "%MODE%",
+          PUBLIC_URL: "",
+          REACT_APP_DHIS2_BASE_URL: "",
+          REACT_APP_DHIS2_APP_PWA_ENABLED: "false",
+          REACT_APP_DHIS2_APP_NAME: "Laboratory"
+        }
+      };
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

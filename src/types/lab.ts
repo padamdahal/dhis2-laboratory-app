@@ -14,6 +14,16 @@ export interface PatientAttributesConfig {
   patientId?: string;
   dob?: string;
   sex?: string;
+  gender?: string;
+  address?: string;
+  ward?: string;
+  contactNumber?: string;
+  phone?: string;
+}
+
+export interface PatientDisplayAttributeConfig {
+  attribute: string;
+  label?: string;
 }
 
 export interface LabDataElementsConfig {
@@ -25,6 +35,8 @@ export interface LabDataElementsConfig {
   orderEvent: string;
   opdEvent?: string;
   requestedFrom?: string;
+  /** Optional boolean / YES_ONLY data element UID set to "true" when a lab order is submitted */
+  labOrdered?: string;
   verifiedBy?: string;
   verifiedDate?: string;
 }
@@ -35,6 +47,8 @@ export interface LabConfig {
   orderStageUid: string;
   laboratoryStageUid: string;
   testGroupSetUid: string;
+  /** Optional Data Element Group UID containing all individual laboratory tests */
+  allTests?: string;
   orgUnitUid?: string;
   orgUnitMode?: OrgUnitMode;
   sampleId?: {
@@ -44,6 +58,10 @@ export interface LabConfig {
   };
   sampleTypes: SampleTypeConfig[];
   patientAttributes?: PatientAttributesConfig;
+  /** Optional ordered list of TEI attributes (UID or { attribute, label }) to display on the patient header */
+  patientDisplayAttributes?: Array<string | PatientDisplayAttributeConfig>;
+  /** Optional map of dataElementUid -> default value (e.g. true) applied to every newly created lab order event */
+  orderDefaults?: Record<string, string | boolean | number>;
   dataElements: LabDataElementsConfig;
 }
 
@@ -70,12 +88,35 @@ export interface OrgUnitScope {
 }
 
 export interface TestCatalogEntry {
+  id?: string;
   code: string;
   name: string;
   fullName: string;
   sampleType: string;
   resultDataElement: string[];
   parameters: string[];
+}
+
+export interface PanelCatalogEntry {
+  id: string;
+  code: string;
+  name: string;
+  fullName: string;
+  sampleType: string;
+  testCodes: string[];
+  dataElementIds: string[];
+  parameters: string[];
+}
+
+export interface IndividualTestEntry {
+  id: string;
+  code: string;
+  name: string;
+  fullName: string;
+  sampleType: string;
+  panelCodes: string[];
+  unit: string;
+  range: string;
 }
 
 export interface ResultDataElementMeta {
@@ -137,12 +178,22 @@ export interface TrackedEntity {
   orgUnits?: string[];
 }
 
+export interface PatientAttributeItem {
+  key: string;
+  label: string;
+  value: string;
+}
+
 export interface PatientDisplay {
   name: string;
   patientId: string;
   age: number | "";
   dob: string;
   sex: string;
+  address: string;
+  ward: string;
+  contactNumber: string;
+  extraAttributes: PatientAttributeItem[];
 }
 
 export interface WorklistItem {
@@ -157,6 +208,8 @@ export interface WorklistItem {
 export interface LabMetadata {
   stageNames: Record<string, string>;
   tests: Record<string, TestCatalogEntry>;
+  panels: PanelCatalogEntry[];
+  individualTests: IndividualTestEntry[];
   resultDataElements: Record<string, ResultDataElementMeta>;
   ordersMeta: OrdersDataElementMeta;
 }

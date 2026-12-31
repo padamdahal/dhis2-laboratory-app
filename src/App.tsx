@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useConfig, useDataEngine } from "@dhis2/app-runtime";
+import { useConfig, useDataEngine, useDataMutation } from "@dhis2/app-runtime";
 import {
   AlertBar,
   AlertStack,
@@ -11,6 +11,7 @@ import {
 } from "@dhis2/ui";
 import {
   ORG_UNIT_BY_ID_QUERY,
+  TRACKER_MUTATION,
   fetchAllTrackerEvents,
   fetchTrackedEntity,
   type DataEngineLike,
@@ -32,10 +33,12 @@ import {
   deriveOrderStatus,
   getDataValue,
   getPatientDisplay,
+  isPendingOrder,
   lookbackCutoffIso,
   parseStandaloneOrderParams,
   pickLabel,
   printHtmlDocument,
+  trackerErrorMessage,
 } from "./utils/labHelpers";
 
 type ActiveView = "worklist" | "order" | "direct";
@@ -72,6 +75,7 @@ export const App: React.FC<LabAppProps> = ({
   );
 
   const engine = useDataEngine() as unknown as DataEngineLike;
+  const [mutateTracker] = useDataMutation(TRACKER_MUTATION);
   const runtimeConfig = useConfig();
   const appName = runtimeConfig?.appName || "Laboratory";
   const isRemoteDevServer = devProxyStatus?.mode === "remote" && Boolean(devProxyStatus.targetUrl);
@@ -310,6 +314,10 @@ export const App: React.FC<LabAppProps> = ({
             age: "" as const,
             dob: "",
             sex: "",
+            address: "",
+            ward: "",
+            contactNumber: "",
+            extraAttributes: [],
           };
 
       const html = buildLabReportHtml({
@@ -323,6 +331,35 @@ export const App: React.FC<LabAppProps> = ({
       printHtmlDocument(html);
     },
     [config, metadata, patientCache, engine, resolveOrgUnitName, addToast]
+  );
+
+  const handleDeletePendingOrder = useCallback(
+    async (order: WorklistItem): Promise<boolean> => {
+      if (!isPendingOrder(order)) {
+        addToast("Only pending orders with no collected samples can be deleted.", "warning");
+        return false;
+      }
+      try {
+        await mutateTracker({
+          importStrategy: "DELETE",
+          events: [order.sourceEvent],
+        });
+        setWorklist((prev) =>
+          prev.filter((item) => item.sourceEvent.event !== order.sourceEvent.event)
+        );
+        if (currentOrderId === order.sourceEvent.event) {
+          setCurrentOrderId(null);
+          setActiveView("worklist");
+        }
+        addToast("Pending order deleted.", "success");
+        return true;
+      } catch (err) {
+        console.error("Failed to delete pending order:", err);
+        addToast(trackerErrorMessage(err, "Unable to delete the pending order."), "error");
+        return false;
+      }
+    },
+    [mutateTracker, currentOrderId, addToast]
   );
 
   return (
@@ -455,6 +492,7 @@ export const App: React.FC<LabAppProps> = ({
                   loadWorklist();
                 }}
                 onRefreshOrder={refreshOrderData}
+                onDeleteOrder={handleDeletePendingOrder}
                 onPrintReport={handlePrintReport}
                 onToast={addToast}
               />
@@ -494,6 +532,7 @@ export const App: React.FC<LabAppProps> = ({
                   setCurrentOrderId(orderId);
                   setActiveView("order");
                 }}
+                onDeleteOrder={handleDeletePendingOrder}
                 onPrintReport={(item) => handlePrintReport(item)}
                 onNewDirectOrder={() => setActiveView("direct")}
               />
